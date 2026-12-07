@@ -1,4 +1,6 @@
 [mysqld]
-# Isolasi Tier 3: Database hanya mendengarkan koneksi internal loopback (Slide 4)
+# Isolasi Penuh Tier 3: Loopback Only & Nonaktifkan DNS Lookup (Slide 6)
 bind-address = 127.0.0.1
+skip-name-resolve = 1
 symbolic-links = 0
+max_connections = 300

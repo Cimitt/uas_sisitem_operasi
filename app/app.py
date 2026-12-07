@@ -44,37 +44,27 @@ def check_db():
     now = time.monotonic()
     if _db_cache["ok"] and (now - _db_cache["ts"]) < 0.5:
         return _db_cache["info"]
-
     with _db_lock:
         now = time.monotonic()
         if _db_cache["ok"] and (now - _db_cache["ts"]) < 0.5:
             return _db_cache["info"]
         try:
             conn = pymysql.connect(
-                host=DB_HOST,
-                port=DB_PORT,
-                user=DB_USER,
-                password=DB_PASS,
-                database=DB_NAME,
-                connect_timeout=1,
-                read_timeout=1,
-                write_timeout=1,
+                host=DB_HOST, port=DB_PORT, user=DB_USER, password=DB_PASS,
+                database=DB_NAME, connect_timeout=1, read_timeout=1, write_timeout=1,
             )
             try:
                 with conn.cursor() as cur:
                     cur.execute("SELECT VERSION();")
                     version = cur.fetchone()[0]
                 info = {"connected": True, "version": version}
-                _db_cache["ts"] = time.monotonic()
-                _db_cache["ok"] = True
-                _db_cache["info"] = info
+                _db_cache.update({"ts": time.monotonic(), "ok": True, "info": info})
                 return info
             finally:
                 conn.close()
         except Exception as exc:
-            _db_cache["ok"] = False
-            _db_cache["info"] = None
-            logging.error("Database connection failure contained: %s", type(exc).__name__)
+            _db_cache.update({"ok": False, "info": None})
+            logging.error("Database failure contained: %s", type(exc).__name__)
             raise RuntimeError("DB_UNAVAILABLE") from None
 
 
@@ -101,16 +91,17 @@ class HighPerfServer(ThreadingHTTPServer):
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
-    def do_GET(self):
+    def _serve(self, send_body=True):
         client_ip = self.headers.get("X-Real-IP", self.client_address[0])
         proto = self.headers.get("X-Forwarded-Proto", "http")
         try:
             db_info = check_db()
-            hits = increment_hits()
+            hits = increment_hits() if send_body else _hits_count
             status_code = 200
             payload = {
                 "status": "healthy",
-                "service": "Enterprise Multi-Tier Backend (UK5 Milestone 3)",
+                "endpoint": self.path,
+                "service": "Enterprise Multi-Tier Backend (v1.0.0-final)",
                 "hostname": HOSTNAME,
                 "pid": os.getpid(),
                 "client_real_ip": client_ip,
@@ -119,24 +110,26 @@ class Handler(BaseHTTPRequestHandler):
                 "database": db_info,
                 "timestamp": datetime.now(timezone.utc).isoformat(),
             }
-            if hits <= 25 or hits % 250 == 0:
-                logging.info("GET %s from %s -> 200 (hits=%d)", self.path, client_ip, hits)
         except Exception:
-            # Failure Containment (Slide 16): Custom 503 ramah pengguna TANPA stack trace / kredensial
             status_code = 503
             payload = {
                 "status": "service_unavailable",
                 "code": 503,
                 "message": "Layanan sedang dalam pemeliharaan sementara. Silakan coba beberapa saat lagi.",
             }
-            logging.warning("GET %s from %s -> 503 (Clean maintenance response served)", self.path, client_ip)
-
         body = (json.dumps(payload) + "\n").encode("utf-8")
         self.send_response(status_code)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
-        self.wfile.write(body)
+        if send_body:
+            self.wfile.write(body)
+
+    def do_GET(self):
+        self._serve(send_body=True)
+
+    def do_HEAD(self):
+        self._serve(send_body=False)
 
     def log_message(self, fmt, *args):
         return
@@ -144,5 +137,5 @@ class Handler(BaseHTTPRequestHandler):
 
 if __name__ == "__main__":
     server = HighPerfServer(("127.0.0.1", APP_PORT), Handler)
-    logging.info("Starting threaded backend on 127.0.0.1:%d (PID %d)", APP_PORT, os.getpid())
+    logging.info("Starting backend v1.0.0-final on 127.0.0.1:%d (PID %d)", APP_PORT, os.getpid())
     server.serve_forever()

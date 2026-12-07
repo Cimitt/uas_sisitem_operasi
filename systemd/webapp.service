@@ -1,0 +1,45 @@
+[Unit]
+Description=Enterprise Multi-Tier Backend Application Service
+After=network.target mariadb.service
+Wants=mariadb.service
+
+[Service]
+Type=simple
+User=webapp
+Group=webapp
+WorkingDirectory=/var/www/webapp
+EnvironmentFile=/etc/webapp/webapp.env
+ExecStart=/usr/bin/python3 /var/www/webapp/app.py
+Restart=always
+RestartSec=5s
+
+# Security Hardening & Kernel Sandboxing (Slide 13 & 14)
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+NoNewPrivileges=true
+ReadWritePaths=/var/www/webapp/data /var/log/webapp
+
+# Tambahan Isolasi Namespace & Syscall untuk Skor Exposure <= 2.5 OK
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+ProtectProc=invisible
+ProcSubset=pid
+RestrictSUIDSGID=true
+RestrictNamespaces=true
+RestrictRealtime=true
+LockPersonality=true
+CapabilityBoundingSet=
+AmbientCapabilities=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+UMask=0027
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,4 @@
+[mysqld]
+# Isolasi Tier 3: Database hanya mendengarkan koneksi internal loopback (Slide 4)
+bind-address = 127.0.0.1
+symbolic-links = 0
